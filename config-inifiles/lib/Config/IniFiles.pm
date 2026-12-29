@@ -229,6 +229,16 @@ as a section named 'test').  Note that there is an added overhead for
 turning off case sensitivity.
 
 
+=item I<-group-separator> string or compiled regular expression
+
+By default, whitespace separates a group name from its member. Use
+C<'-group-separator' =E<gt> '/'> to group C<[web/east]> and C<[web/west]>
+under C<web>. Section names are kept intact for lookups and writing.
+
+Strings are matched literally. To accept several delimiters, pass a
+compiled pattern such as C<qr{[/:]}>. The first matching separator
+after the group name is used.
+
 =item I<-import> object
 
 This allows you to import or inherit existing setting from another
@@ -421,12 +431,14 @@ sub new
         cf                      => undef,
         nomultiline             => 0,
         handle_trailing_comment => 0,
+        group_pattern           => qr/\A(\S+)\s+\S/,
     }, $class;
 
     if ( ref( $parms{-import} )
         && ( $parms{-import}->isa('Config::IniFiles') ) )
     {
         $self->{imported} = $parms{-import};    # ReadConfig will load the data
+        $self->{group_pattern} = $parms{-import}->{group_pattern};
         $self->{negativedeltas} = 1;
     }
     elsif ( defined $parms{-import} )
@@ -454,6 +466,16 @@ sub new
     if ( defined( $v = delete $parms{'-nocase'} ) )
     {
         $self->_nocase($v);
+    }
+    if ( defined( $v = delete $parms{'-group-separator'} ) )
+    {
+        my $sep = ref($v) ? $v : qr/\Q$v\E/;
+        if ( ref($sep) ne 'Regexp' || '' =~ $sep )
+        {
+            carp "Invalid -group-separator";
+            return undef;
+        }
+        $self->{group_pattern} = qr/\A(\S+?)$sep\S/;
     }
     if ( defined( $v = delete $parms{'-default'} ) )
     {
@@ -1366,9 +1388,17 @@ sub ReadConfig
 
     if ( defined $self->{imported} )
     {
-        foreach my $field (qw(sects parms group v sCMT pCMT EOT e))
+        foreach my $field (qw(sects parms v sCMT pCMT EOT e))
         {
             $self->{$field} = _deepcopy( $self->{imported}->{$field} );
+        }
+        if ( defined $self->{startup_settings}{'-group-separator'} )
+        {
+            $self->SetGroupMember($_) for @{ $self->{sects} };
+        }
+        else
+        {
+            $self->{group} = _deepcopy( $self->{imported}->{group} );
         }
     }
 
@@ -1680,11 +1710,11 @@ sub Parameters
 
 Returns an array containing the names of available groups.
 
-Groups are specified in the config file as new sections of the form
+By default, groups are specified in the config file as new sections of the form
 
   [GroupName MemberName]
 
-This is useful for building up lists.  Note that parameters within a
+Use I<-group-separator> to change the delimiter. Parameters within a
 "member" section are referenced normally (i.e., the section name is
 still "Groupname Membername", including the space) - the concept of
 Groups is to aid people building more complex configuration files.
@@ -1719,7 +1749,7 @@ sub _group_member_handling_skeleton
 
     return undef if not defined $sect;
 
-    if ( !( my ($group) = ( $sect =~ /\A(\S+)\s+\S/ ) ) )
+    if ( !( my ($group) = ( $sect =~ $self->{group_pattern} ) ) )
     {
         return 1;
     }
