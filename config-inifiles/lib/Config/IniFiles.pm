@@ -1394,7 +1394,10 @@ sub ReadConfig
         }
         if ( defined $self->{startup_settings}{'-group-separator'} )
         {
-            $self->SetGroupMember($_) for @{ $self->{sects} };
+            foreach my $section ( @{ $self->{sects} } )
+            {
+                $self->SetGroupMember($section);
+            }
         }
         else
         {
