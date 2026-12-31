@@ -1,4 +1,4 @@
-Unreleased
+3.004000    2026-12-31
     * Add -group-separator for custom delimiters in section groups.
         - https://github.com/shlomif/perl-Config-IniFiles/issues/13
 
